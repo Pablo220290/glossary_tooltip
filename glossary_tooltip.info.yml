@@ -1,0 +1,10 @@
+name: "Glossary Tooltip"
+type: module
+description: "Adds hover tooltips for glossary terms with optional Read more."
+core_version_requirement: ^9 || ^10
+package: Custom
+dependencies:
+  - drupal:filter
+  - drupal:taxonomy
+  - drupal:field
+  - drupal:text

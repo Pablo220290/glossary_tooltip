@@ -1,0 +1,119 @@
+<?php
+
+use Drupal\taxonomy\Entity\Vocabulary;
+use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\Core\Entity\Display\EntityFormDisplay;
+use Drupal\Core\Entity\Display\EntityViewDisplay;
+
+/**
+ * Implements hook_install().
+ */
+function glossary_tooltip_install() {
+  // 1) Create "glossary" vocabulary if missing.
+  if (!Vocabulary::load('glossary')) {
+    Vocabulary::create([
+      'vid' => 'glossary',
+      'name' => 'Glossary',
+      'description' => 'Vocabulary used by the Glossary Tooltip module.',
+    ])->save();
+  }
+
+  // 2) Create field storage if missing (long text, translatable).
+  if (!FieldStorageConfig::loadByName('taxonomy_term', 'field_glossary_description')) {
+    FieldStorageConfig::create([
+      'field_name' => 'field_glossary_description',
+      'entity_type' => 'taxonomy_term',
+      'type' => 'text_long',
+      'cardinality' => 1,
+      'translatable' => TRUE,
+    ])->save();
+  }
+
+  // 3) Attach field to "glossary" bundle (clear label: Glossary Description).
+  if (!FieldConfig::loadByName('taxonomy_term', 'glossary', 'field_glossary_description')) {
+    FieldConfig::create([
+      'field_name' => 'field_glossary_description',
+      'entity_type' => 'taxonomy_term',
+      'bundle' => 'glossary',
+      'label' => 'Glossary Description',
+      'description' => 'Long text used by the Glossary Tooltip.',
+      'translatable' => TRUE,
+      'settings' => [],
+    ])->save();
+  }
+
+  // 4) Ensure the field appears on form & view displays.
+  // Form display.
+  $form_display = EntityFormDisplay::load('taxonomy_term.glossary.default');
+  if (!$form_display) {
+    $form_display = EntityFormDisplay::create([
+      'targetEntityType' => 'taxonomy_term',
+      'bundle' => 'glossary',
+      'mode' => 'default',
+      'status' => TRUE,
+    ]);
+  }
+  $form_display->setComponent('field_glossary_description', [
+    'type' => 'text_textarea',
+    'weight' => 10,
+    'settings' => ['rows' => 5, 'placeholder' => ''],
+  ])->save();
+
+  // View display.
+  $view_display = EntityViewDisplay::load('taxonomy_term.glossary.default');
+  if (!$view_display) {
+    $view_display = EntityViewDisplay::create([
+      'targetEntityType' => 'taxonomy_term',
+      'bundle' => 'glossary',
+      'mode' => 'default',
+      'status' => TRUE,
+    ]);
+  }
+  $view_display->setComponent('field_glossary_description', [
+    'type' => 'text_default',
+    'label' => 'hidden',
+    'weight' => 10,
+    'settings' => [],
+  ])->save();
+}
+
+/**
+ * Implements hook_uninstall().
+ *
+ * Keep user content safe:
+ * - Remove the field from the "glossary" bundle.
+ * - Remove the field storage only if no other bundles use it.
+ * - Delete the vocabulary **only if empty**.
+ */
+function glossary_tooltip_uninstall() {
+  // Remove field from bundle.
+  if ($fc = FieldConfig::loadByName('taxonomy_term', 'glossary', 'field_glossary_description')) {
+    $fc->delete();
+  }
+
+  // Remove storage only if no other bundles use it.
+  $others = \Drupal::entityTypeManager()
+    ->getStorage('field_config')
+    ->loadByProperties([
+      'entity_type' => 'taxonomy_term',
+      'field_name' => 'field_glossary_description',
+    ]);
+  if (!$others || count($others) === 0) {
+    if ($fs = FieldStorageConfig::loadByName('taxonomy_term', 'field_glossary_description')) {
+      $fs->delete();
+    }
+  }
+
+  // Delete the vocabulary only if it has no terms.
+  if ($vocab = Vocabulary::load('glossary')) {
+    $has_terms = (bool) \Drupal::entityQuery('taxonomy_term')
+      ->condition('vid', 'glossary')
+      ->accessCheck(FALSE)
+      ->range(0, 1)
+      ->execute();
+    if (!$has_terms) {
+      $vocab->delete();
+    }
+  }
+}
